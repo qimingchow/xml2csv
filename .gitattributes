@@ -1,0 +1,8 @@
+# 这些文件必须保持原始字节，禁止 git 转换换行符
+header_template.csv -text
+app.ico -text
+sample/*.XML -text
+config.ini text eol=crlf
+*.py text eol=lf
+*.md text eol=lf
+*.bat text eol=crlf

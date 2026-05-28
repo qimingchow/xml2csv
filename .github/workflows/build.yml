@@ -1,0 +1,66 @@
+name: build-windows-exe
+
+# 触发方式：
+#   1) 在 GitHub 网页 Actions 页手动点 Run workflow（可填 Python 版本）
+#   2) 推送形如 v1.0 的 tag 时自动构建并发布 Release
+on:
+  workflow_dispatch:
+    inputs:
+      python-version:
+        description: "Python 版本"
+        default: "3.12"
+        required: false
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write   # 发布 Release 需要写权限
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 Python
+        uses: actions/setup-python@v5
+        with:
+          # 手动触发用输入值；tag 触发用默认 3.12
+          python-version: ${{ github.event.inputs.python-version || '3.12' }}
+
+      - name: 安装 PyInstaller
+        run: python -m pip install --upgrade pip pyinstaller
+
+      - name: 打包成带图标的单文件 exe
+        run: pyinstaller --onefile --console --name xml2csv --icon app.ico xml2csv.py
+
+      - name: 整理发布包(exe + 配置 + 说明 + 示例)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path package        | Out-Null
+          New-Item -ItemType Directory -Force -Path package\sample | Out-Null
+          Copy-Item dist\xml2csv.exe        package\
+          Copy-Item config.ini              package\
+          Copy-Item header_template.csv     package\
+          Copy-Item README.md               package\ -ErrorAction SilentlyContinue
+          Copy-Item "使用说明.md"           package\ -ErrorAction SilentlyContinue
+          Copy-Item sample\*                package\sample\ -ErrorAction SilentlyContinue
+          Compress-Archive -Path package\* -DestinationPath xml2csv-windows.zip -Force
+
+      - name: 上传构建产物(可在本次运行页面下载)
+        uses: actions/upload-artifact@v4
+        with:
+          name: xml2csv-windows
+          path: |
+            xml2csv-windows.zip
+            dist/xml2csv.exe
+
+      - name: 推送 tag 时发布 Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            xml2csv-windows.zip
+            dist/xml2csv.exe
